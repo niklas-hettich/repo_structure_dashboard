@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitTree — GitHub Repository Structure Visualizer</title>
+  <style>
+    :root {
+      --bg-base: #0b0f17;
+      --bg-panel: #111827;
+      --bg-card: #1e293b;
+      --bg-hover: #273549;
+      --border: #263248;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.25);
+      --folder-color: #fbbf24;
+      --file-color: #60a5fa;
+      --success: #34d399;
+      --danger: #f87171;
+      --inspector-width: 420px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    body.resizing-panel {
+      cursor: col-resize !important;
+      user-select: none !important;
+    }
+
+    /* Header */
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 800;
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    .search-bar {
+      display: flex;
+      flex: 1;
+      max-width: 720px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .input-wrapper {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-wrapper svg {
+      position: absolute;
+      left: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    input[type="text"], input[type="password"], select {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .repo-input {
+      width: 100%;
+      padding-left: 36px !important;
+      font-family: var(--font-mono);
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    button {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: var(--bg-hover);
+      border-color: #3b4d6b;
+    }
+
+    button.btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    button.btn-primary:hover {
+      filter: brightness(1.12);
+      box-shadow: 0 0 14px var(--accent-glow);
+    }
+
+    /* Quick presets & Toolbar */
+    .sub-header {
+      background: rgba(17, 24, 39, 0.75);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+    }
+
+    .presets {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+    }
+
+    .preset-chip {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      transition: all 0.15s;
+    }
+
+    .preset-chip:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .repo-stats {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: var(--text-secondary);
+    }
+
+    .stat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-card);
+      padding: 3px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 330px 1fr var(--inspector-width);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .workspace.no-inspector {
+      grid-template-columns: 330px 1fr 0px;
+    }
+
+    .workspace.no-inspector .inspector {
+      border-left: none;
+    }
+
+    .workspace.no-inspector .inspector-resizer {
+      display: none;
+    }
+
+    /* Left Sidebar: Directory Explorer */
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-controls {
+      display: flex;
+      gap: 6px;
+    }
+
+    .sidebar-controls input {
+      flex: 1;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 0.76rem;
+    }
+
+    .tree-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 6px;
+      font-size: 0.85rem;
+      user-select: none;
+    }
+
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.1s;
+    }
+
+    .tree-item:hover {
+      background: var(--bg-hover);
+    }
+
+    .tree-item.active {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .tree-item .chevron {
+      width: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: transform 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .tree-item.expanded > .chevron {
+      transform: rotate(90deg);
+    }
+
+    .tree-item .icon {
+      flex-shrink: 0;
+      font-size: 0.95rem;
+    }
+
+    .tree-item .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tree-item .meta {
+      margin-left: auto;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      padding-left: 6px;
+    }
+
+    .tree-children {
+      padding-left: 16px;
+      border-left: 1px dashed rgba(148, 163, 184, 0.18);
+      margin-left: 14px;
+    }
+
+    .tree-children.hidden {
+      display: none;
+    }
+
+    /* Center Panel: Visual Mindmap / Graph / ASCII */
+    .center-panel {
+      background: radial-gradient(circle at center, #131c2e 0%, #0b0f17 100%);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      min-width: 240px;
+    }
+
+    .center-toolbar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .view-tabs, .canvas-controls {
+      display: flex;
+      gap: 6px;
+      background: rgba(17, 24, 39, 0.88);
+      backdrop-filter: blur(8px);
+      padding: 5px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+    }
+
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .canvas-container {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: grab;
+      position: relative;
+    }
+
+    .canvas-container:active {
+      cursor: grabbing;
+    }
+
+    svg#tree-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .node-group {
+      cursor: pointer;
+    }
+
+    .node-rect {
+      rx: 7px;
+      ry: 7px;
+      stroke-width: 1.5px;
+      transition: all 0.15s;
+    }
+
+    .node-group:hover .node-rect {
+      filter: brightness(1.25);
+      stroke: var(--accent);
+    }
+
+    .node-label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      fill: var(--text-primary);
+      pointer-events: none;
+    }
+
+    .node-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      fill: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .link-path {
+      fill: none;
+      stroke: #334155;
+      stroke-width: 1.6px;
+      transition: stroke 0.2s;
+    }
+
+    /* ASCII View */
+    .ascii-view {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      padding: 68px 24px 24px 24px;
+      overflow: hidden;
+    }
+
+    .ascii-view.active {
+      display: flex;
+    }
+
+    .ascii-box {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+      overflow: auto;
+      white-space: pre;
+    }
+
+    /* Right Inspector Panel + Drag Handle */
+    .inspector {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .inspector-resizer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 7px;
+      cursor: col-resize;
+      z-index: 25;
+      background: transparent;
+      transition: background 0.15s ease;
+    }
+
+    .inspector-resizer:hover,
+    .inspector-resizer.dragging {
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .inspector-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .inspector-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .inspector-body {
+      flex: 1;
+      overflow: auto;
+      padding: 14px;
+      font-size: 0.84rem;
+    }
+
+    .code-preview {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.5;
+      background: var(--bg-base);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      white-space: pre;
+      color: #cbd5e1;
+    }
+
+    .detail-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .detail-row {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding-bottom: 6px;
+    }
+
+    .detail-label {
+      color: var(--text-muted);
+    }
+
+    .detail-val {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      text-align: right;
+      word-break: break-all;
+    }
+
+    /* Legend & Help overlay */
+    .canvas-legend {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      background: rgba(17, 24, 39, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      pointer-events: auto;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+      margin-right: 5px;
+    }
+
+    /* Status & Loader */
+    .status-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 15, 23, 0.82);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 30;
+    }
+
+    .status-overlay.visible {
+      display: flex;
+    }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 3px solid rgba(56, 189, 248, 0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Modal for Token */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 92%;
+      max-width: 460px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+
+    .modal h3 {
+      margin-bottom: 8px;
+      font-size: 1.05rem;
+    }
+
+    .modal p {
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+
+    .modal input {
+      width: 100%;
+      margin-bottom: 14px;
+      font-family: var(--font-mono);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--accent);
+      color: var(--text-primary);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 100;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">🌴</div>
+      <span>GitTree Dashboard</span>
+    </div>
+
+    <form class="search-bar" id="repo-form">
+      <div class="input-wrapper">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
+        </svg>
+        <input
+          type="text"
+          id="repo-input"
+          class="repo-input"
+          placeholder="GitHub URL or owner/repo (e.g. https://github.com/pmndrs/zustand)"
+          value="https://github.com/pmndrs/zustand"
+          required
+        />
+      </div>
+
+      <select id="branch-select" title="Select branch" style="min-width: 115px;">
+        <option value="">Auto Branch</option>
+      </select>
+
+      <button type="submit" class="btn-primary">
+        <span>Load Tree</span>
+      </button>
+    </form>
+
+    <div style="display: flex; gap: 8px;">
+      <button type="button" id="token-btn" title="Optional GitHub token for private repos & higher API rate limits">
+        🔑 API Token
+      </button>
+      <button type="button" id="toggle-inspector-btn" title="Toggle file inspector panel">
+        📄 Details
+      </button>
+    </div>
+  </header>
+
+  <!-- Sub-Header with Presets & Metrics -->
+  <div class="sub-header">
+    <div class="presets">
+      <span>Examples:</span>
+      <span class="preset-chip" data-repo="https://github.com/pmndrs/zustand">pmndrs/zustand</span>
+      <span class="preset-chip" data-repo="https://github.com/expressjs/express">expressjs/express</span>
+      <span class="preset-chip" data-repo="https://github.com/sindresorhus/ky">sindresorhus/ky</span>
+      <span class="preset-chip" data-repo="https://github.com/pallets/flask">pallets/flask</span>
+    </div>
+
+    <div class="repo-stats" id="repo-stats">
+      <span class="stat-badge" id="stat-repo">Repo: —</span>
+      <span class="stat-badge" id="stat-folders">📁 0 Folders</span>
+      <span class="stat-badge" id="stat-files">📄 0 Files</span>
+      <span class="stat-badge" id="stat-loc" style="border-color: rgba(56, 189, 248, 0.4); color: var(--accent);">📝 0 Lines of Code</span>
+      <span class="stat-badge" id="stat-size">💾 0 KB</span>
+    </div>
+  </div>
+
+  <!-- Main 3-Column Workspace -->
+  <div class="workspace" id="workspace">
+    <!-- Loading Overlay -->
+    <div class="status-overlay" id="loader">
+      <div class="spinner"></div>
+      <div id="loader-text">Loading repository structure from GitHub...</div>
+    </div>
+
+    <!-- Left Column: Interactive Tree List -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-controls">
+          <input type="text" id="filter-input" placeholder="🔍 Filter files or folders..." />
+        </div>
+        <div class="sidebar-controls">
+          <button type="button" class="btn-sm" id="expand-all-btn" style="flex:1;">Expand All</button>
+          <button type="button" class="btn-sm" id="collapse-all-btn" style="flex:1;">Collapse All</button>
+        </div>
+      </div>
+      <div class="tree-list" id="sidebar-tree"></div>
+    </aside>
+
+    <!-- Center Column: Visual Graph & ASCII Tree -->
+    <main class="center-panel">
+      <div class="center-toolbar">
+        <div class="view-tabs">
+          <button type="button" class="tab-btn active" data-view="graph">🌿 Visual Tree (Graph)</button>
+          <button type="button" class="tab-btn" data-view="ascii">📝 ASCII Tree Structure</button>
+        </div>
+
+        <div class="canvas-controls" id="graph-controls">
+          <button type="button" class="btn-sm" id="zoom-in-btn" title="Zoom in">➕</button>
+          <button type="button" class="btn-sm" id="zoom-out-btn" title="Zoom out">➖</button>
+          <button type="button" class="btn-sm" id="zoom-reset-btn" title="Center view">🎯 Center</button>
+          <button type="button" class="btn-sm" id="graph-expand-btn" title="Expand one more level in graph">📂 +1 Level</button>
+        </div>
+
+        <div class="canvas-controls" id="ascii-controls" style="display: none;">
+          <button type="button" class="btn-sm btn-primary" id="copy-ascii-btn">📋 Copy ASCII</button>
+        </div>
+      </div>
+
+      <!-- Interactive SVG Tree Canvas -->
+      <div class="canvas-container" id="graph-view">
+        <svg id="tree-svg">
+          <g id="viewport">
+            <g id="links-layer"></g>
+            <g id="nodes-layer"></g>
+          </g>
+        </svg>
+
+        <div class="canvas-legend">
+          <span><i class="legend-dot" style="background:#f59e0b;"></i>Folder (Click = Expand/Collapse)</span>
+          <span><i class="legend-dot" style="background:#38bdf8;"></i>File (Click = Preview)</span>
+          <span>🖱️ Drag to pan · Scroll to zoom</span>
+        </div>
+      </div>
+
+      <!-- ASCII Tree View -->
+      <div class="ascii-view" id="ascii-view">
+        <div class="ascii-box" id="ascii-output"></div>
+      </div>
+    </main>
+
+    <!-- Right Column: Resizable Node / File Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="inspector-resizer" id="inspector-resizer" title="Drag left or right to resize panel"></div>
+      <div class="inspector-header">
+        <span class="inspector-title" id="inspector-title">Details & Preview</span>
+        <a id="github-ext-link" href="#" target="_blank" rel="noopener" style="color:var(--accent); font-size:0.8rem; text-decoration:none; display:none;">GitHub ↗</a>
+      </div>
+      <div class="inspector-body" id="inspector-body">
+        <p style="color: var(--text-muted); line-height: 1.5;">
+          Click on any folder or file in the explorer or visual tree to inspect its metadata and preview its source code.
+        </p>
+      </div>
+    </aside>
+  </div>
+
+  <!-- GitHub Token Modal -->
+  <div class="modal-backdrop" id="token-modal">
+    <div class="modal">
+      <h3>🔑 GitHub Personal Access Token (Optional)</h3>
+      <p>
+        Without a token, GitHub allows 60 API requests per hour for public repositories.
+        With a token (5,000 requests/hr), you can also visualize <strong>private repositories</strong>.
+        Your token is stored strictly locally in your browser's <code>localStorage</code>.
+      </p>
+      <input type="password" id="token-input" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
+      <div class="modal-actions">
+        <button type="button" id="token-clear-btn">Clear</button>
+        <button type="button" id="token-cancel-btn">Cancel</button>
+        <button type="button" class="btn-primary" id="token-save-btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // --- State ---
+    const state = {
+      owner: '',
+      repo: '',
+      branch: '',
+      subpath: '',
+      rootNode: null,
+      flatNodes: [],
+      selectedPath: null,
+      filterText: '',
+      viewMode: 'graph', // 'graph' | 'ascii'
+      token: localStorage.getItem('gittree_gh_token') || '',
+      pan: { x: 60, y: 60, scale: 1 },
+      isPanning: false,
+      panStart: { x: 0, y: 0 },
+      locRunId: 0
+    };
+
+    // --- DOM Elements ---
+    const repoForm = document.getElementById('repo-form');
+    const repoInput = document.getElementById('repo-input');
+    const branchSelect = document.getElementById('branch-select');
+    const sidebarTree = document.getElementById('sidebar-tree');
+    const filterInput = document.getElementById('filter-input');
+    const loader = document.getElementById('loader');
+    const loaderText = document.getElementById('loader-text');
+    const svg = document.getElementById('tree-svg');
+    const viewport = document.getElementById('viewport');
+    const linksLayer = document.getElementById('links-layer');
+    const nodesLayer = document.getElementById('nodes-layer');
+    const asciiOutput = document.getElementById('ascii-output');
+    const inspectorTitle = document.getElementById('inspector-title');
+    const inspectorBody = document.getElementById('inspector-body');
+    const githubExtLink = document.getElementById('github-ext-link');
+    const workspace = document.getElementById('workspace');
+    const inspectorResizer = document.getElementById('inspector-resizer');
+
+    // --- Helpers ---
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function setLoading(isLoading, text = 'Loading repository structure from GitHub...') {
+      loaderText.textContent = text;
+      loader.classList.toggle('visible', isLoading);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function formatNumber(num) {
+      return (num || 0).toLocaleString('en-US');
+    }
+
+    function isBinaryFile(filename) {
+      return /\.(png|jpg|jpeg|gif|webp|ico|bmp|tiff|pdf|zip|tar|gz|7z|rar|woff|woff2|ttf|eot|otf|mp4|webm|mov|mp3|wav|ogg|flac|exe|dll|so|dylib|bin|pyc|class|jar|wasm|sqlite|db)$/i.test(filename);
+    }
+
+    function estimateLinesFromBytes(bytes, filename) {
+      if (!bytes || bytes === 0 || isBinaryFile(filename)) return 0;
+      // Average line of source code is ~36 bytes
+      return Math.max(1, Math.round(bytes / 36));
+    }
+
+    function truncateToMaxLines(text, maxLines = 1000) {
+      const lines = text.split('\n');
+      if (lines.length <= maxLines) {
+        return text;
+      }
+      const remaining = lines.length - maxLines;
+      return (
+        lines.slice(0, maxLines).join('\n') +
+        `\n\n... [Truncated after line ${formatNumber(maxLines)} — ${formatNumber(remaining)} more lines. Click "GitHub ↗" to view full file]`
+      );
+    }
+
+    function getFileIcon(name, type) {
+      if (type === 'tree') return '📁';
+      const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+      const map = {
+        js: '🟨', mjs: '🟨', cjs: '🟨', jsx: '⚛️',
+        ts: '🔷', tsx: '⚛️',
+        py: '🐍',
+        html: '🌐', css: '🎨', scss: '🎨',
+        json: '⚙️', yaml: '⚙️', yml: '⚙️', toml: '⚙️',
+        md: '📘', txt: '📄',
+        rs: '🦀', go: '🐹', java: '☕', c: '🇨', cpp: '➕',
+        sh: '🐚', dockerfile: '🐳',
+        png: '🖼️', jpg: '🖼️', jpeg: '🖼️', svg: '🖼️', gif: '🖼️',
+        lock: '🔒'
+      };
+      return map[ext] || '📄';
+    }
+
+    // Parse flexible GitHub URLs or "owner/repo"
+    function parseGitHubInput(raw) {
+      const cleaned = raw.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+      // Handle full URL: https://github.com/owner/repo/tree/branch/subpath
+      try {
+        if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+          const url = new URL(cleaned);
+          const parts = url.pathname.split('/').filter(Boolean);
+          if (parts.length >= 2) {
+            const owner = parts[0];
+            const repo = parts[1];
+            let branch = '';
+            if ((parts[2] === 'tree' || parts[2] === 'blob') && parts[3]) {
+              branch = parts[3];
+            }
+            return { owner, repo, branch };
+          }
+        }
+      } catch (e) {}
+
+      // Handle owner/repo
+      const slashParts = cleaned.split('/').filter(Boolean);
+      if (slashParts.length >= 2) {
+        return { owner: slashParts[0], repo: slashParts[1], branch: '' };
+      }
+      return null;
+    }
+
+    function getHeaders() {
+      const headers = { 'Accept': 'application/vnd.github.v3+json' };
+      if (state.token) {
+        headers['Authorization'] = `Bearer ${state.token}`;
+      }
+      return headers;
+    }
+
+    // --- Fetch Repository Data ---
+    async function loadRepository(inputStr, explicitBranch = '') {
+      const parsed = parseGitHubInput(inputStr);
+      if (!parsed) {
+        showToast('⚠️ Please enter a valid GitHub URL or owner/repo.');
+        return;
+      }
+
+      setLoading(true, `Connecting to GitHub (${parsed.owner}/${parsed.repo})...`);
+
+      try {
+        const isSameRepo = (state.owner === parsed.owner && state.repo === parsed.repo);
+        state.owner = parsed.owner;
+        state.repo = parsed.repo;
+
+        // 1. Fetch repo info & branches if needed
+        const repoRes = await fetch(`https://api.github.com/repos/${state.owner}/${state.repo}`, {
+          headers: getHeaders()
+        });
+
+        if (!repoRes.ok) {
+          if (repoRes.status === 403) {
+            throw new Error('GitHub API rate limit reached. Please add an API token in the top right.');
+          }
+          if (repoRes.status === 404) {
+            throw new Error(`Repository "${state.owner}/${state.repo}" was not found (or is private).`);
+          }
+          throw new Error(`GitHub API Error (${repoRes.status})`);
+        }
+
+        const repoMeta = await repoRes.json();
+        const targetBranch = explicitBranch || parsed.branch || repoMeta.default_branch || 'main';
+        state.branch = targetBranch;
+
+        // Populate branch dropdown if repo changed
+        if (!isSameRepo || branchSelect.options.length <= 1) {
+          fetchBranches(state.owner, state.repo, state.branch);
+        }
+
+        // 2. Fetch recursive Git Tree
+        setLoading(true, `Loading file tree for ${state.owner}/${state.repo} (${state.branch})...`);
+        const treeRes = await fetch(
+          `https://api.github.com/repos/${state.owner}/${state.repo}/git/trees/${encodeURIComponent(state.branch)}?recursive=1`,
+          { headers: getHeaders() }
+        );
+
+        if (!treeRes.ok) {
+          throw new Error(`Could not load branch "${state.branch}".`);
+        }
+
+        const treeData = await treeRes.json();
+        buildHierarchy(treeData.tree || [], repoMeta);
+
+        if (treeData.truncated) {
+          showToast('ℹ️ Note: Very large repository — GitHub partially truncated the tree.');
+        } else {
+          showToast(`✅ ${state.owner}/${state.repo} loaded successfully!`);
+        }
+
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function fetchBranches(owner, repo, activeBranch) {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/branches?per_page=100`, {
+          headers: getHeaders()
+        });
+        if (!res.ok) return;
+        const branches = await res.json();
+        branchSelect.innerHTML = '';
+        branches.forEach(b => {
+          const opt = document.createElement('option');
+          opt.value = b.name;
+          opt.textContent = `🌿 ${b.name}`;
+          if (b.name === activeBranch) opt.selected = true;
+          branchSelect.appendChild(opt);
+        });
+      } catch (e) {}
+    }
+
+    // --- Build Hierarchical Data Model ---
+    function buildHierarchy(rawItems, repoMeta) {
+      state.locRunId += 1;
+      const currentRunId = state.locRunId;
+
+      const root = {
+        name: `${state.owner}/${state.repo}`,
+        path: '',
+        type: 'tree',
+        size: 0,
+        lines: 0,
+        exactLines: false,
+        children: [],
+        map: new Map(),
+        graphExpanded: true,
+        listExpanded: true,
+        depth: 0
+      };
+
+      let folderCount = 0;
+      let fileCount = 0;
+      let totalSize = 0;
+      const textFileNodes = [];
+
+      // Sort items so folders exist or are created cleanly
+      rawItems.forEach(item => {
+        const parts = item.path.split('/');
+        let current = root;
+
+        parts.forEach((part, idx) => {
+          const isLast = idx === parts.length - 1;
+          const subPath = parts.slice(0, idx + 1).join('/');
+          if (!current.map.has(part)) {
+            const nodeType = isLast ? item.type : 'tree';
+            const fileSize = isLast && item.size ? item.size : 0;
+            const estLines = nodeType === 'blob' ? estimateLinesFromBytes(fileSize, part) : 0;
+            const newNode = {
+              name: part,
+              path: subPath,
+              type: nodeType, // 'tree' (folder) or 'blob' (file)
+              size: fileSize,
+              lines: estLines,
+              exactLines: false,
+              sha: isLast ? item.sha : '',
+              children: [],
+              map: new Map(),
+              depth: idx + 1,
+              // Expand level 1 by default in visual graph so it stays clean & legible
+              graphExpanded: idx < 1,
+              listExpanded: idx < 1
+            };
+            current.map.set(part, newNode);
+            current.children.push(newNode);
+
+            if (nodeType === 'tree') folderCount++;
+            else {
+              fileCount++;
+              totalSize += newNode.size;
+              if (!isBinaryFile(part) && fileSize > 0 && fileSize <= 500 * 1024) {
+                textFileNodes.push(newNode);
+              }
+            }
+          }
+          current = current.map.get(part);
+        });
+      });
+
+      // Recursive sort (Folders first, then alphabetical) & compute folder sizes/counts/lines
+      function finalizeNode(node) {
+        if (node.children.length > 0) {
+          node.children.sort((a, b) => {
+            if (a.type !== b.type) return a.type === 'tree' ? -1 : 1;
+            return a.name.localeCompare(b.name);
+          });
+          let sumSize = 0;
+          let sumLines = 0;
+          let count = 0;
+          node.children.forEach(child => {
+            finalizeNode(child);
+            sumSize += child.size || 0;
+            sumLines += child.lines || 0;
+            count += child.type === 'tree' ? (child.totalItems || 1) : 1;
+          });
+          node.size = sumSize;
+          node.lines = sumLines;
+          node.totalItems = count;
+        }
+        delete node.map;
+      }
+
+      finalizeNode(root);
+      state.rootNode = root;
+
+      // Update Top Metrics
+      document.getElementById('stat-repo').textContent = `★ ${repoMeta.stargazers_count ?? 0} · ${state.owner}/${state.repo}`;
+      document.getElementById('stat-folders').textContent = `📁 ${formatNumber(folderCount)} Folders`;
+      document.getElementById('stat-files').textContent = `📄 ${formatNumber(fileCount)} Files`;
+      document.getElementById('stat-loc').textContent = `📝 ~${formatNumber(root.lines)} Lines of Code`;
+      document.getElementById('stat-size').textContent = `💾 ${formatBytes(totalSize)}`;
+
+      renderSidebarTree();
+      renderVisualGraph(true);
+      renderAsciiTree();
+      selectNode(root, false);
+
+      // Asynchronously count exact lines of code for text files
+      computeExactLinesOfCode(textFileNodes, currentRunId);
+    }
+
+    function recomputeTreeLines(node) {
+      if (node.type === 'tree' && node.children.length > 0) {
+        let sumLines = 0;
+        node.children.forEach(c => {
+          recomputeTreeLines(c);
+          sumLines += c.lines || 0;
+        });
+        node.lines = sumLines;
+      }
+    }
+
+    async function computeExactLinesOfCode(fileNodes, runId) {
+      if (!fileNodes.length) {
+        if (state.rootNode && state.locRunId === runId) {
+          document.getElementById('stat-loc').textContent = `📝 0 Lines of Code`;
+        }
+        return;
+      }
+
+      const locBadge = document.getElementById('stat-loc');
+      // For very large repos (> 350 files), sample top 350 files and keep fast estimation for the rest
+      const MAX_EXACT_FILES = 350;
+      const isPartial = fileNodes.length > MAX_EXACT_FILES;
+      const targetFiles = isPartial ? fileNodes.slice(0, MAX_EXACT_FILES) : fileNodes;
+
+      let completed = 0;
+      const CONCURRENCY = 12;
+      let index = 0;
+
+      async function worker() {
+        while (index < targetFiles.length) {
+          if (state.locRunId !== runId) return;
+          const fileNode = targetFiles[index++];
+          try {
+            const rawUrl = `https://raw.githubusercontent.com/${state.owner}/${state.repo}/${encodeURIComponent(state.branch)}/${fileNode.path}`;
+            const res = await fetch(rawUrl);
+            if (res.ok) {
+              const text = await res.text();
+              let lineCount = 0;
+              if (text.length > 0) {
+                lineCount = text.split('\n').length;
+                if (text.endsWith('\n')) lineCount -= 1;
+                lineCount = Math.max(1, lineCount);
+              }
+              fileNode.lines = lineCount;
+              fileNode.exactLines = true;
+            }
+          } catch (e) {}
+
+          completed++;
+          if (state.locRunId === runId && (completed % 15 === 0 || completed === targetFiles.length)) {
+            recomputeTreeLines(state.rootNode);
+            const prefix = (!isPartial && completed === targetFiles.length) ? '' : '~';
+            const progressInfo = completed < targetFiles.length
+              ? ` (${Math.round((completed / targetFiles.length) * 100)}%)`
+              : '';
+            locBadge.textContent = `📝 ${prefix}${formatNumber(state.rootNode.lines)} Lines of Code${progressInfo}`;
+          }
+        }
+      }
+
+      const workers = Array.from({ length: Math.min(CONCURRENCY, targetFiles.length) }, () => worker());
+      await Promise.all(workers);
+
+      if (state.locRunId === runId && state.rootNode) {
+        recomputeTreeLines(state.rootNode);
+        const prefix = isPartial ? '~' : '';
+        locBadge.textContent = `📝 ${prefix}${formatNumber(state.rootNode.lines)} Lines of Code`;
+        renderSidebarTree();
+      }
+    }
+
+    // --- 1. Left Sidebar Explorer ---
+    function nodeMatchesFilter(node, query) {
+      if (!query) return true;
+      if (node.path.toLowerCase().includes(query)) return true;
+      if (node.children) {
+        return node.children.some(c => nodeMatchesFilter(c, query));
+      }
+      return false;
+    }
+
+    function renderSidebarTree() {
+      sidebarTree.innerHTML = '';
+      if (!state.rootNode) return;
+
+      const query = state.filterText.trim().toLowerCase();
+
+      function createDomNode(node) {
+        if (!nodeMatchesFilter(node, query)) return null;
+
+        const wrapper = document.createElement('div');
+        const row = document.createElement('div');
+        const isFolder = node.type === 'tree';
+        const isExpanded = query ? true : node.listExpanded;
+
+        row.className = `tree-item ${isExpanded ? 'expanded' : ''} ${state.selectedPath === node.path ? 'active' : ''}`;
+        row.dataset.path = node.path;
+
+        const chevron = document.createElement('span');
+        chevron.className = 'chevron';
+        chevron.innerHTML = isFolder ? '▶' : '';
+
+        const icon = document.createElement('span');
+        icon.className = 'icon';
+        icon.textContent = getFileIcon(node.name, node.type);
+
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = node.name;
+
+        const meta = document.createElement('span');
+        meta.className = 'meta';
+        meta.textContent = isFolder
+          ? `${node.children.length} · ${formatNumber(node.lines)} LOC`
+          : (node.lines > 0 ? `${formatNumber(node.lines)} L.` : formatBytes(node.size));
+
+        row.append(chevron, icon, name, meta);
+        wrapper.appendChild(row);
+
+        let childrenContainer = null;
+        if (isFolder && node.children.length > 0) {
+          childrenContainer = document.createElement('div');
+          childrenContainer.className = `tree-children ${isExpanded ? '' : 'hidden'}`;
+          node.children.forEach(child => {
+            const childEl = createDomNode(child);
+            if (childEl) childrenContainer.appendChild(childEl);
+          });
+          wrapper.appendChild(childrenContainer);
+        }
+
+        row.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (isFolder) {
+            node.listExpanded = !node.listExpanded;
+            node.graphExpanded = node.listExpanded;
+            renderSidebarTree();
+            renderVisualGraph(false);
+          }
+          selectNode(node, true);
+        });
+
+        return wrapper;
+      }
+
+      state.rootNode.children.forEach(child => {
+        const el = createDomNode(child);
+        if (el) sidebarTree.appendChild(el);
+      });
+    }
+
+    // --- 2. Interactive Visual SVG Tree Layout ---
+    function renderVisualGraph(resetCamera = false) {
+      if (!state.rootNode) return;
+
+      const ROW_HEIGHT = 36;
+      const LEVEL_WIDTH = 250;
+      const NODE_WIDTH = 195;
+      const NODE_HEIGHT = 28;
+
+      let currentLeafY = 0;
+      const visibleNodes = [];
+      const visibleLinks = [];
+
+      // Tidy horizontal hierarchy layout calculation
+      function computeLayout(node, depth) {
+        node.x = depth * LEVEL_WIDTH;
+
+        const showChildren = node.type === 'tree' && node.graphExpanded && node.children && node.children.length > 0;
+
+        if (!showChildren) {
+          node.y = currentLeafY * ROW_HEIGHT;
+          currentLeafY += 1;
+        } else {
+          const childYs = [];
+          node.children.forEach(child => {
+            computeLayout(child, depth + 1);
+            childYs.push(child.y);
+            visibleLinks.push({ source: node, target: child });
+          });
+          node.y = (childYs[0] + childYs[childYs.length - 1]) / 2;
+        }
+
+        visibleNodes.push(node);
+      }
+
+      computeLayout(state.rootNode, 0);
+
+      // Render SVG Links (smooth cubic bezier curves)
+      linksLayer.innerHTML = '';
+      visibleLinks.forEach(link => {
+        const sx = link.source.x + NODE_WIDTH;
+        const sy = link.source.y + NODE_HEIGHT / 2;
+        const tx = link.target.x;
+        const ty = link.target.y + NODE_HEIGHT / 2;
+        const mx = (sx + tx) / 2;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'link-path');
+        path.setAttribute('d', `M ${sx} ${sy} C ${mx} ${sy}, ${mx} ${ty}, ${tx} ${ty}`);
+        linksLayer.appendChild(path);
+      });
+
+      // Render SVG Nodes
+      nodesLayer.innerHTML = '';
+      visibleNodes.forEach(node => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'node-group');
+        g.setAttribute('transform', `translate(${node.x}, ${node.y})`);
+
+        const isFolder = node.type === 'tree';
+        const isSelected = state.selectedPath === node.path;
+
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('class', 'node-rect');
+        rect.setAttribute('width', NODE_WIDTH);
+        rect.setAttribute('height', NODE_HEIGHT);
+        rect.setAttribute('fill', isFolder ? '#1e293b' : '#0f172a');
+        rect.setAttribute('stroke', isSelected ? '#38bdf8' : (isFolder ? '#f59e0b' : '#334155'));
+
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', 'node-label');
+        label.setAttribute('x', 10);
+        label.setAttribute('y', 18);
+
+        const icon = getFileIcon(node.name, node.type);
+        const maxChars = isFolder ? 17 : 20;
+        const displayName = node.name.length > maxChars ? node.name.slice(0, maxChars - 1) + '…' : node.name;
+        label.textContent = `${icon} ${displayName}`;
+
+        g.appendChild(rect);
+        g.appendChild(label);
+
+        // Folder collapse/expand indicator badge
+        if (isFolder && node.children.length > 0) {
+          const badge = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          badge.setAttribute('class', 'node-badge');
+          badge.setAttribute('x', NODE_WIDTH - 10);
+          badge.setAttribute('y', 18);
+          badge.setAttribute('text-anchor', 'end');
+          badge.setAttribute('fill', node.graphExpanded ? '#94a3b8' : '#fbbf24');
+          badge.textContent = node.graphExpanded ? `− (${node.children.length})` : `+${node.children.length}`;
+          g.appendChild(badge);
+        }
+
+        g.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (isFolder) {
+            node.graphExpanded = !node.graphExpanded;
+            node.listExpanded = node.graphExpanded;
+            renderVisualGraph(false);
+            renderSidebarTree();
+          }
+          selectNode(node, false);
+        });
+
+        nodesLayer.appendChild(g);
+      });
+
+      if (resetCamera) {
+        centerCameraOnRoot();
+      } else {
+        updateViewportTransform();
+      }
+    }
+
+    function centerCameraOnRoot() {
+      if (!state.rootNode) return;
+      const containerRect = svg.getBoundingClientRect();
+      state.pan.scale = 1;
+      state.pan.x = 50;
+      state.pan.y = Math.max(40, (containerRect.height / 2) - state.rootNode.y - 20);
+      updateViewportTransform();
+    }
+
+    function updateViewportTransform() {
+      viewport.setAttribute(
+        'transform',
+        `translate(${state.pan.x}, ${state.pan.y}) scale(${state.pan.scale})`
+      );
+    }
+
+    // --- 3. ASCII Tree Generator ---
+    function renderAsciiTree() {
+      if (!state.rootNode) return;
+      const lines = [`📦 ${state.rootNode.name} (${state.branch})`];
+
+      function walk(nodes, prefix) {
+        nodes.forEach((node, index) => {
+          const isLast = index === nodes.length - 1;
+          const connector = isLast ? '└── ' : '├── ';
+          const icon = getFileIcon(node.name, node.type);
+          lines.push(`${prefix}${connector}${icon} ${node.name}`);
+          if (node.type === 'tree' && node.children && node.children.length > 0) {
+            const nextPrefix = prefix + (isLast ? '    ' : '│   ');
+            walk(node.children, nextPrefix);
+          }
+        });
+      }
+
+      walk(state.rootNode.children, '');
+      asciiOutput.textContent = lines.join('\n');
+    }
+
+    // --- 4. Right Inspector (File & Folder Preview) ---
+    async function selectNode(node, centerInGraph = false) {
+      state.selectedPath = node.path;
+      inspectorTitle.textContent = node.name || `${state.owner}/${state.repo}`;
+
+      const ghUrl = node.path
+        ? `https://github.com/${state.owner}/${state.repo}/${node.type === 'tree' ? 'tree' : 'blob'}/${state.branch}/${node.path}`
+        : `https://github.com/${state.owner}/${state.repo}/tree/${state.branch}`;
+
+      githubExtLink.href = ghUrl;
+      githubExtLink.style.display = 'inline';
+
+      if (node.type === 'tree') {
+        const subFolders = node.children.filter(c => c.type === 'tree').length;
+        const subFiles = node.children.filter(c => c.type === 'blob').length;
+
+        inspectorBody.innerHTML = `
+          <div class="detail-list">
+            <div class="detail-row">
+              <span class="detail-label">Type</span>
+              <span class="detail-val">📁 Folder</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Path</span>
+              <span class="detail-val">/${node.path || ''}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Direct Subfolders</span>
+              <span class="detail-val">${subFolders}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Direct Files</span>
+              <span class="detail-val">${subFiles}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Lines of Code (LOC)</span>
+              <span class="detail-val" style="color:var(--accent); font-weight:600;">${formatNumber(node.lines)} lines</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Total Size</span>
+              <span class="detail-val">${formatBytes(node.size)}</span>
+            </div>
+          </div>
+          <p style="color:var(--text-secondary); font-size:0.8rem; margin-bottom:8px;">Contents (${node.children.length}):</p>
+          <div class="code-preview">${node.children.map(c => `${getFileIcon(c.name, c.type)} ${c.name}`).join('\n') || '(Empty)'}</div>
+        `;
+      } else {
+        inspectorBody.innerHTML = `
+          <div class="detail-list">
+            <div class="detail-row">
+              <span class="detail-label">Type</span>
+              <span class="detail-val">📄 File</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Path</span>
+              <span class="detail-val">/${node.path}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Lines of Code (LOC)</span>
+              <span class="detail-val" id="inspector-file-loc" style="color:var(--accent); font-weight:600;">${formatNumber(node.lines)} lines</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Size</span>
+              <span class="detail-val">${formatBytes(node.size)}</span>
+            </div>
+          </div>
+          <div id="file-content-box" class="code-preview">Loading file preview...</div>
+        `;
+
+        // Load raw file preview and truncate only after 1,000 lines
+        const contentBox = document.getElementById('file-content-box');
+
+        if (isBinaryFile(node.name)) {
+          contentBox.textContent = '[Binary or media file — click "GitHub ↗" to view]';
+        } else if (node.size > 1500 * 1024) {
+          contentBox.textContent = `[File size is ${formatBytes(node.size)} — preview skipped for performance]`;
+        } else {
+          try {
+            const rawUrl = `https://raw.githubusercontent.com/${state.owner}/${state.repo}/${encodeURIComponent(state.branch)}/${node.path}`;
+            const res = await fetch(rawUrl);
+            if (res.ok) {
+              const text = await res.text();
+              let lineCount = 0;
+              if (text.length > 0) {
+                lineCount = text.split('\n').length;
+                if (text.endsWith('\n')) lineCount -= 1;
+                lineCount = Math.max(1, lineCount);
+              }
+              node.lines = lineCount;
+              node.exactLines = true;
+              const locEl = document.getElementById('inspector-file-loc');
+              if (locEl) locEl.textContent = `${formatNumber(lineCount)} lines`;
+              recomputeTreeLines(state.rootNode);
+              document.getElementById('stat-loc').textContent = `📝 ${formatNumber(state.rootNode.lines)} Lines of Code`;
+              renderSidebarTree();
+
+              contentBox.textContent = truncateToMaxLines(text, 1000);
+            } else {
+              contentBox.textContent = '[Could not load file preview]';
+            }
+          } catch (e) {
+            contentBox.textContent = '[Error loading file preview]';
+          }
+        }
+      }
+    }
+
+    // --- Resizable Right Inspector Panel ---
+    let isResizingInspector = false;
+
+    inspectorResizer.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      isResizingInspector = true;
+      inspectorResizer.classList.add('dragging');
+      document.body.classList.add('resizing-panel');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isResizingInspector) return;
+      const newWidth = window.innerWidth - e.clientX;
+      const minWidth = 260;
+      const maxWidth = Math.max(minWidth, window.innerWidth - 580);
+      const clampedWidth = Math.min(maxWidth, Math.max(minWidth, newWidth));
+      document.documentElement.style.setProperty('--inspector-width', `${clampedWidth}px`);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isResizingInspector) {
+        isResizingInspector = false;
+        inspectorResizer.classList.remove('dragging');
+        document.body.classList.remove('resizing-panel');
+      }
+    });
+
+    // --- Event Listeners ---
+    repoForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      loadRepository(repoInput.value, '');
+    });
+
+    branchSelect.addEventListener('change', () => {
+      if (branchSelect.value) {
+        loadRepository(`${state.owner}/${state.repo}`, branchSelect.value);
+      }
+    });
+
+    document.querySelectorAll('.preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const repoUrl = chip.dataset.repo.trim();
+        repoInput.value = repoUrl;
+        loadRepository(repoUrl, '');
+      });
+    });
+
+    filterInput.addEventListener('input', (e) => {
+      state.filterText = e.target.value;
+      renderSidebarTree();
+    });
+
+    function setAllExpanded(expanded, maxDepth = 99) {
+      if (!state.rootNode) return;
+      function walk(n) {
+        if (n.depth > 0) {
+          const shouldExpand = expanded && n.depth <= maxDepth;
+          n.listExpanded = shouldExpand;
+          n.graphExpanded = shouldExpand;
+        }
+        if (n.children) n.children.forEach(walk);
+      }
+      walk(state.rootNode);
+      renderSidebarTree();
+      renderVisualGraph(false);
+    }
+
+    document.getElementById('expand-all-btn').addEventListener('click', () => setAllExpanded(true, 4));
+    document.getElementById('collapse-all-btn').addEventListener('click', () => setAllExpanded(false));
+
+    // Expand +1 level in visual graph
+    document.getElementById('graph-expand-btn').addEventListener('click', () => {
+      if (!state.rootNode) return;
+      let maxExpandedDepth = 0;
+      function findDepth(n) {
+        if (n.type === 'tree' && n.graphExpanded) {
+          maxExpandedDepth = Math.max(maxExpandedDepth, n.depth);
+          n.children.forEach(findDepth);
+        }
+      }
+      findDepth(state.rootNode);
+      setAllExpanded(true, maxExpandedDepth + 1);
+    });
+
+    // Switch View Tabs (Graph vs ASCII)
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const view = btn.dataset.view;
+        const isGraph = view === 'graph';
+        document.getElementById('graph-view').style.display = isGraph ? 'block' : 'none';
+        document.getElementById('ascii-view').classList.toggle('active', !isGraph);
+        document.getElementById('graph-controls').style.display = isGraph ? 'flex' : 'none';
+        document.getElementById('ascii-controls').style.display = isGraph ? 'none' : 'flex';
+      });
+    });
+
+    // Copy ASCII Tree
+    document.getElementById('copy-ascii-btn').addEventListener('click', () => {
+      navigator.clipboard.writeText(asciiOutput.textContent);
+      showToast('📋 ASCII tree copied to clipboard!');
+    });
+
+    // Inspector toggle
+    document.getElementById('toggle-inspector-btn').addEventListener('click', () => {
+      workspace.classList.toggle('no-inspector');
+    });
+
+    // Canvas Pan & Zoom
+    const graphView = document.getElementById('graph-view');
+    graphView.addEventListener('mousedown', (e) => {
+      state.isPanning = true;
+      state.panStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!state.isPanning) return;
+      state.pan.x = e.clientX - state.panStart.x;
+      state.pan.y = e.clientY - state.panStart.y;
+      updateViewportTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.isPanning = false;
+    });
+
+    graphView.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      const newScale = Math.min(2.5, Math.max(0.2, state.pan.scale * zoomFactor));
+
+      const rect = graphView.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      state.pan.x = mx - (mx - state.pan.x) * (newScale / state.pan.scale);
+      state.pan.y = my - (my - state.pan.y) * (newScale / state.pan.scale);
+      state.pan.scale = newScale;
+      updateViewportTransform();
+    }, { passive: false });
+
+    document.getElementById('zoom-in-btn').addEventListener('click', () => {
+      state.pan.scale = Math.min(2.5, state.pan.scale * 1.2);
+      updateViewportTransform();
+    });
+
+    document.getElementById('zoom-out-btn').addEventListener('click', () => {
+      state.pan.scale = Math.max(0.2, state.pan.scale * 0.8);
+      updateViewportTransform();
+    });
+
+    document.getElementById('zoom-reset-btn').addEventListener('click', () => {
+      centerCameraOnRoot();
+    });
+
+    // Token Modal
+    const tokenModal = document.getElementById('token-modal');
+    const tokenInput = document.getElementById('token-input');
+
+    document.getElementById('token-btn').addEventListener('click', () => {
+      tokenInput.value = state.token;
+      tokenModal.classList.add('open');
+    });
+
+    document.getElementById('token-cancel-btn').addEventListener('click', () => {
+      tokenModal.classList.remove('open');
+    });
+
+    document.getElementById('token-save-btn').addEventListener('click', () => {
+      state.token = tokenInput.value.trim();
+      localStorage.setItem('gittree_gh_token', state.token);
+      tokenModal.classList.remove('open');
+      showToast('🔑 GitHub API token saved');
+    });
+
+    document.getElementById('token-clear-btn').addEventListener('click', () => {
+      state.token = '';
+      tokenInput.value = '';
+      localStorage.removeItem('gittree_gh_token');
+      tokenModal.classList.remove('open');
+      showToast('🗑️ Token cleared');
+    });
+
+    // Initial Load
+    window.addEventListener('DOMContentLoaded', () => {
+      loadRepository(repoInput.value);
+    });
+  </script>
+</body>
+</html>
